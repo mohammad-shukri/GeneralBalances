@@ -240,6 +240,7 @@ async function addTransaction() {
     <label>Transaction Date</label><input type="date" id="d" value="${today()}" required>
     <label>Sender</label><select id="s" required>${opts(bens, "BeneficiaryID_PK", "BeneficiaryName")}</select>
     <label>Receiver</label><select id="r" required>${opts(bens, "BeneficiaryID_PK", "BeneficiaryName")}</select>
+    <label>Paid By (optional)</label><select id="p">${opts(bens, "BeneficiaryID_PK", "BeneficiaryName").replace("Select…", "Nobody else")}</select>
     <label>Currency</label><select id="c" required><option value="">Select…</option>${curs.map(x => `<option value="${esc(x.CurrencyID_PK)}">${esc(unit(x.Currency))}</option>`).join("")}</select>
     <label id="ah">Amount</label><input id="a" type="number" step="any" inputmode="decimal" required>
     <label>Description</label><input id="ds"><label>Attachment (URL)</label><input id="at" type="url">`,
@@ -249,12 +250,21 @@ async function addTransaction() {
     if (!$("s").value || !$("r").value || !cur || !/^-?\d+(\.\d+)?$/.test(txt)) throw new Error("Please fill all required fields correctly.");
     if ((txt.split(".")[1] || "").length > decs(cur.Currency)) throw new Error(`${unit(cur.Currency)} allows at most ${decs(cur.Currency)} decimal places.`);
     const amt = Math.round(Number(txt) * meta(cur.Currency).scale);
-    await post("tblTransactions_00", {
+    const payer = $("p").value;
+    if (payer && (payer === $("s").value || payer === $("r").value)) throw new Error("Paid By must be different from Sender and Receiver.");
+    const entry = {
       senderid_fk: +$("s").value, reciverid_fk: +$("r").value, currencyid_fk: +$("c").value,
       trans_amount: amt, description: $("ds").value.trim() || null, attachment: $("at").value.trim() || null,
       trans_time: $("d").value + "T00:00:00Z"
-    });
-    snack("Transaction has been successfully added"); loadBalances(); if (state.sel) loadTx();
+    };
+    const rows = [entry];
+    if (payer) {
+      const note = "Paid by " + $("p").selectedOptions[0].textContent;
+      entry.description = entry.description ? `${entry.description} (${note})` : note;
+      rows.push({...entry, senderid_fk: +payer, reciverid_fk: entry.senderid_fk});
+    }
+    await post("tblTransactions_00", rows); // one request: both rows are saved, or neither
+    snack(payer ? "2 transactions have been added" : "Transaction has been successfully added"); loadBalances(); if (state.sel) loadTx();
   });
   if (pair) {
     const pick = (id, text) => { const o = [...$(id).options].find(o => o.textContent === text); if (o) $(id).value = o.value; };
