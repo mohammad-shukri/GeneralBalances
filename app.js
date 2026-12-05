@@ -111,7 +111,7 @@ function filteredTx() {
 function exportCsv() {
   const b = state.sel, l = filteredTx();
   const cell = v => { let x = String(v ?? ""); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
-  const rows = [["ID","Date","Creditor","Debtor","Currency","Amount","Description","Attachment","Cumulative balance (in favour of " + b.creditor + ")"]]
+  const rows = [["TXN No","Date","Creditor","Debtor","Currency","Amount","Description","Attachment","Cumulative balance (in favour of " + b.creditor + ")"]]
     .concat(l.map(t => [t.transid_pk, (t.trans_time || "").split("T")[0], t.creditor, t.debtor, unit(t.currency), plainAmt(t.trans_amount, t.currency), t.description, t.attachment, plainAmt(t.running, t.currency)]));
   const csv = "\ufeff" + rows.map(r => r.map((v, i) => i === 0 || ((i === 5 || i === 8) && r !== rows[0]) ? String(v ?? "") : cell(v)).join(",")).join("\r\n");
   const a = document.createElement("a");
@@ -139,6 +139,7 @@ function viewTx() {
   return html + `<p class="muted">${l.length} transaction(s) · net ${esc(fmtAmt(sum, b.currency))} ${esc(unit(b.currency))} in favour of ${esc(b.creditor)}</p>` + (l.map(t => {
     const url = /^https?:\/\//i.test(t.attachment || "") ? t.attachment : null;
     return `<div class="card click ${t.creditor === b.creditor ? "credit" : "debit"}" data-edit="${esc(t.transid_pk)}">
+      <div class="lbl">TXN No: ${esc(t.transid_pk)}</div>
       <b>Creditor: ${esc(t.creditor)}</b><div><b>Amount: ${esc(fmtAmt(t.trans_amount, t.currency))} ${esc(unit(t.currency))}</b></div>
       ${t.description ? `<div>Description: ${esc(t.description)}</div>` : ""}
       ${t.trans_time ? `<div>Date: ${esc(t.trans_time.split("T")[0])}</div>` : ""}
@@ -278,7 +279,7 @@ async function addTransaction() {
   };
 }
 function editTransaction(t) {
-  formDlg("Edit Transaction", `
+  formDlg("Edit Transaction · TXN " + esc(t.transid_pk), `
     <label>Date</label><input type="date" id="d" value="${esc((t.trans_time || today()).split("T")[0])}" required>
     <label>Description</label><input id="ds" value="${esc(t.description || "")}">
     <label>Attachment URL</label><input id="at" value="${esc(t.attachment || "")}">`,
