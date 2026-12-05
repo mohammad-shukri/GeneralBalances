@@ -136,7 +136,7 @@ function viewTx() {
   const last = store.tx[store.tx.length - 1];
   html += `<div class="card"><div class="lbl">Current cumulative balance (all transactions)</div><div class="total">${esc(owes(last ? last.running : 0, b, b.currency))}</div></div>`;
   const sum = l.reduce((a, t) => a + (t.creditor === b.creditor ? 1 : -1) * Number(t.trans_amount || 0), 0);
-  return html + `<p class="muted">${l.length} transaction(s) · net ${esc(fmtAmt(sum, b.currency))} ${esc(unit(b.currency))} in favour of ${esc(b.creditor)}</p>` + `<div class="list">` + (l.map(t => {
+  return html + `<p class="muted">${l.length} transaction(s) · net ${esc(fmtAmt(sum, b.currency))} ${esc(unit(b.currency))} in favour of ${esc(b.creditor)}</p>` + (l.map(t => {
     const url = /^https?:\/\//i.test(t.attachment || "") ? t.attachment : null;
     return `<div class="card click ${t.creditor === b.creditor ? "credit" : "debit"}" data-edit="${esc(t.transid_pk)}">
       <b>Creditor: ${esc(t.creditor)}</b><div><b>Amount: ${esc(fmtAmt(t.trans_amount, t.currency))} ${esc(unit(t.currency))}</b></div>
@@ -144,7 +144,7 @@ function viewTx() {
       ${t.trans_time ? `<div>Date: ${esc(t.trans_time.split("T")[0])}</div>` : ""}
       <div class="run">Balance after: ${esc(owes(t.running, b, t.currency))}</div>
       ${url ? `<div><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-link>View Attachment</a></div>` : ""}
-    </div>`;}).join("") || `<p class="muted">No transactions.</p>`) + `</div>`;
+    </div>`;}).join("") || `<p class="muted">No transactions.</p>`);
 }
 function viewRef() {
   const last = store.ref.map(r => r.last_updated).filter(Boolean).sort().pop();
@@ -193,7 +193,8 @@ const userBar = () => `<div class="row between" style="margin-bottom:8px"><span 
   <button data-act="logout">Sign out</button></div>`;
 function renderFab() {
   const f = $("fab");
-  if (!store.admin || state.tab !== 0 || state.sel) { f.innerHTML = ""; return; }
+  if (!store.admin || state.tab !== 0) { f.innerHTML = ""; return; }
+  if (state.sel) { f.innerHTML = `<button class="primary main" data-add="tx" title="Add transaction">+</button>`; return; }
   f.innerHTML = (state.fab ? `<button data-add="ben">👤 New Person</button><button data-add="cur">⚙ New Currency</button><button data-add="tx">🛒 New Transaction</button>` : "")
     + `<button class="primary main" data-fab>${state.fab ? "×" : "+"}</button>`;
 }
@@ -229,6 +230,7 @@ function addSimple(title, label, table, col, after) {
   });
 }
 async function addTransaction() {
+  const pair = state.sel;
   openDlg(`<p class="muted">Loading…</p>`);
   let bens, curs;
   try { [bens, curs] = await Promise.all([get("quebeneficiaries?select=*"), get("quecurrencies?select=*")]); }
@@ -252,8 +254,14 @@ async function addTransaction() {
       trans_amount: amt, description: $("ds").value.trim() || null, attachment: $("at").value.trim() || null,
       trans_time: $("d").value + "T00:00:00Z"
     });
-    snack("Transaction has been successfully added"); loadBalances();
+    snack("Transaction has been successfully added"); loadBalances(); if (state.sel) loadTx();
   });
+  if (pair) {
+    const pick = (id, text) => { const o = [...$(id).options].find(o => o.textContent === text); if (o) $(id).value = o.value; };
+    pick("s", pair.creditor); pick("r", pair.debtor);
+    const c = curs.find(x => x.Currency === pair.currency); if (c) $("c").value = c.CurrencyID_PK;
+    $("ah").textContent = c ? "Amount (in " + unit(c.Currency) + ")" : "Amount";
+  }
   $("c").onchange = () => {
     const cur = curs.find(x => String(x.CurrencyID_PK) === $("c").value);
     $("ah").textContent = cur ? "Amount (in " + unit(cur.Currency) + ")" : "Amount";
